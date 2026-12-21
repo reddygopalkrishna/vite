@@ -29,7 +29,7 @@ test('linked CSS with bare query flags', async () => {
 })
 
 test.runIf(!isBundled)(
-  'linked CSS HMR preserves bare query flags',
+  'linked CSS HMR ignores canonical links and preserves bare query flags',
   async () => {
     await untilBrowserLogAfterNavigation(
       () => page.goto(viteTestUrl),
@@ -38,12 +38,25 @@ test.runIf(!isBundled)(
     const styled = await page.$('.linked-query')
     expect(await getColor(styled)).toBe('blue')
 
+    await page.evaluate(() => {
+      const canonical = document.createElement('link')
+      canonical.rel = 'canonical'
+      canonical.href =
+        '/linked-query.scss-source?vue&type=style&index=0&lang.scss'
+      document.head.prepend(canonical)
+    })
+
     editFile('linked-query.scss-source', (code) => code.replace('blue', 'red'))
 
-    const link = page.locator('link[href*="linked-query.scss-source"]').last()
+    const link = page.locator(
+      'link[rel~="stylesheet"][href*="linked-query.scss-source"]',
+    )
     await expect
       .poll(() => link.getAttribute('href'))
       .toMatch(/\?vue&type=style&index=0&lang\.scss&t=\d+$/)
     await expect.poll(() => getColor(styled)).toBe('red')
+    await expect
+      .poll(() => page.locator('link[rel="canonical"]').getAttribute('href'))
+      .toBe('/linked-query.scss-source?vue&type=style&index=0&lang.scss')
   },
 )
